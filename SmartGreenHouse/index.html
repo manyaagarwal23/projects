@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Greenhouse IoT Dashboard</title>
+
+  <!-- Google Fonts: Rajdhani for headings, Share Tech Mono for data values -->
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- OrbitControls via CDN (ES module shim) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    /* =====================================================
+       ROOT VARIABLES & RESET
+    ===================================================== */
+    :root {
+      --bg:          #060d0a;
+      --panel-bg:    rgba(8, 22, 15, 0.88);
+      --border:      rgba(0, 255, 120, 0.18);
+      --border-glow: rgba(0, 255, 120, 0.55);
+      --green:       #00ff78;
+      --green-dim:   #00c45e;
+      --cyan:        #00ffe1;
+      --amber:       #ffc107;
+      --red:         #ff3b3b;
+      --text:        #c8ffe0;
+      --text-dim:    #5a8a70;
+      --font-head:   'Rajdhani', sans-serif;
+      --font-mono:   'Share Tech Mono', monospace;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      font-family: var(--font-head);
+      color: var(--text);
+      overflow: hidden;
+      height: 100vh;
+    }
+
+    /* =====================================================
+       THREE.JS CANVAS
+    ===================================================== */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+    #canvas-container canvas { display: block; }
+
+    /* =====================================================
+       TOP BAR
+    ===================================================== */
+    #topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 52px;
+      background: linear-gradient(90deg, rgba(0,255,120,0.08) 0%, rgba(6,13,10,0.95) 40%, rgba(6,13,10,0.95) 60%, rgba(0,255,120,0.08) 100%);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+    }
+    #topbar .logo {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--green);
+      text-shadow: 0 0 14px var(--green);
+    }
+    #topbar .logo span { color: var(--cyan); }
+    #topbar .meta {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      text-align: right;
+      line-height: 1.6;
+    }
+    #meta-time { color: var(--cyan); }
+    #status-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    #status-dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    /* =====================================================
+       SENSOR PANEL (LEFT)
+    ===================================================== */
+    #sensor-panel {
+      position: fixed;
+      top: 68px; left: 18px;
+      z-index: 10;
+      width: 220px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 14px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 0 24px rgba(0,255,120,0.07), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .panel-title {
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+    .sensor-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      margin-bottom: 8px;
+      border-radius: 8px;
+      background: rgba(0,255,120,0.04);
+      border: 1px solid var(--border);
+      transition: border-color 0.4s, box-shadow 0.4s;
+    }
+    .sensor-card.alert {
+      border-color: var(--red);
+      box-shadow: 0 0 12px rgba(255,59,59,0.25);
+      animation: card-flash 1s ease-in-out infinite;
+    }
+    @keyframes card-flash {
+      0%,100% { background: rgba(255,59,59,0.04); }
+      50%      { background: rgba(255,59,59,0.12); }
+    }
+    .sensor-icon {
+      font-size: 1.35rem;
+      min-width: 26px;
+      text-align: center;
+    }
+    .sensor-info { flex: 1; }
+    .sensor-label {
+      font-size: 0.6rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .sensor-value {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      color: var(--green);
+      text-shadow: 0 0 8px rgba(0,255,120,0.5);
+      transition: color 0.4s;
+    }
+    .sensor-value.alert-val { color: var(--red); text-shadow: 0 0 8px rgba(255,59,59,0.5); }
+    .sensor-value.warn-val  { color: var(--amber); text-shadow: 0 0 8px rgba(255,193,7,0.4); }
+    .sensor-bar {
+      width: 100%;
+      height: 3px;
+      background: rgba(0,255,120,0.1);
+      border-radius: 3px;
+      margin-top: 4px;
+      overflow: hidden;
+    }
+    .sensor-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green-dim), var(--cyan));
+      border-radius: 3px;
+      transition: width 0.8s ease, background 0.4s;
+    }
+
+    /* =====================================================
+       CONTROLS PANEL (RIGHT)
+    ===================================================== */
+    #control-panel {
+      position: fixed;
+      top: 68px; right: 18px;
+      z-index: 10;
+      width: 210px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 14px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 0 24px rgba(0,255,120,0.07), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .mode-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(0,255,120,0.06);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 14px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.3s;
+    }
+    .mode-toggle:hover { border-color: var(--green); }
+    .mode-label { font-size: 0.7rem; letter-spacing: 2px; text-transform: uppercase; font-weight: 600; }
+    .toggle-switch {
+      width: 38px; height: 20px;
+      background: rgba(0,255,120,0.15);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      position: relative;
+      transition: background 0.3s;
+    }
+    .toggle-switch.on { background: rgba(0,255,120,0.4); border-color: var(--green); }
+    .toggle-knob {
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: left 0.3s, background 0.3s;
+    }
+    .toggle-switch.on .toggle-knob { left: 20px; background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    .actuator-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 9px 12px;
+      margin-bottom: 8px;
+      background: rgba(0,255,120,0.04);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--font-head);
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+      user-select: none;
+    }
+    .actuator-btn:hover { border-color: var(--green-dim); background: rgba(0,255,120,0.08); }
+    .actuator-btn.active {
+      border-color: var(--green);
+      background: rgba(0,255,120,0.12);
+      box-shadow: 0 0 14px rgba(0,255,120,0.2);
+    }
+    .actuator-btn.active .btn-led { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .btn-icon { font-size: 1.1rem; }
+    .btn-led {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    /* =====================================================
+       ALERT BANNER
+    ===================================================== */
+    #alert-banner {
+      position: fixed;
+      bottom: 18px; left: 50%; transform: translateX(-50%);
+      z-index: 30;
+      padding: 10px 24px;
+      background: rgba(255,59,59,0.15);
+      border: 1px solid var(--red);
+      border-radius: 8px;
+      font-size: 0.8rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--red);
+      text-shadow: 0 0 8px var(--red);
+      backdrop-filter: blur(8px);
+      animation: alert-blink 0.9s ease-in-out infinite;
+      display: none;
+    }
+    @keyframes alert-blink {
+      0%,100% { opacity: 1; } 50% { opacity: 0.3; }
+    }
+
+    /* =====================================================
+       FETCH STATUS
+    ===================================================== */
+    #fetch-status {
+      position: fixed;
+      bottom: 18px; right: 18px;
+      z-index: 20;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-dim);
+      text-align: right;
+      line-height: 1.7;
+    }
+    #fetch-status span { color: var(--cyan); }
+
+    /* =====================================================
+       SCROLLING TICKER
+    ===================================================== */
+    #ticker {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 26px;
+      background: rgba(0,255,120,0.05);
+      border-top: 1px solid var(--border);
+      z-index: 20;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+    #ticker-inner {
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-dim);
+      animation: ticker-scroll 28s linear infinite;
+    }
+    #ticker-inner span { color: var(--green); margin: 0 6px; }
+    @keyframes ticker-scroll {
+      from { transform: translateX(100vw); }
+      to   { transform: translateX(-100%); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===================== TOP BAR ===================== -->
+<div id="topbar">
+  <div class="logo">🌿 Smart<span>Greenhouse</span></div>
+  <div id="status-badge">
+    <div id="status-dot"></div>
+    <span id="status-text">ONLINE</span>
+  </div>
+  <div class="meta">
+    <div id="meta-time">--:--:--</div>
+    <div>ThingSpeak Ch. 3360588</div>
+  </div>
+</div>
+
+<!-- ================= THREE.JS CANVAS ================ -->
+<div id="canvas-container"></div>
+
+<!-- ================= SENSOR PANEL ================== -->
+<div id="sensor-panel">
+  <div class="panel-title">📡 Live Sensor Data</div>
+
+  <div class="sensor-card" id="card-temp">
+    <div class="sensor-icon">🌡️</div>
+    <div class="sensor-info">
+      <div class="sensor-label">Temperature</div>
+      <div class="sensor-value" id="val-temp">--.-°C</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-temp" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="sensor-card" id="card-hum">
+    <div class="sensor-icon">💧</div>
+    <div class="sensor-info">
+      <div class="sensor-label">Humidity</div>
+      <div class="sensor-value" id="val-hum">--.-%</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-hum" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="sensor-card" id="card-soil">
+    <div class="sensor-icon">🪴</div>
+    <div class="sensor-info">
+      <div class="sensor-label">Soil Moisture</div>
+      <div class="sensor-value" id="val-soil">---</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-soil" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="sensor-card" id="card-light">
+    <div class="sensor-icon">☀️</div>
+    <div class="sensor-info">
+      <div class="sensor-label">Light Intensity</div>
+      <div class="sensor-value" id="val-light">--- lux</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-light" style="width:0%"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= CONTROL PANEL ================= -->
+<div id="control-panel">
+  <div class="panel-title">⚙️ Actuator Controls</div>
+
+  <!-- Auto / Manual mode toggle -->
+  <div class="mode-toggle" id="mode-toggle" onclick="toggleMode()">
+    <span class="mode-label" id="mode-label">AUTO MODE</span>
+    <div class="toggle-switch on" id="mode-switch">
+      <div class="toggle-knob"></div>
+    </div>
+  </div>
+
+  <button class="actuator-btn active" id="btn-pump" onclick="toggleActuator('pump')">
+    <span class="btn-icon">💦</span> Pump
+    <div class="btn-led" id="led-pump"></div>
+  </button>
+
+  <button class="actuator-btn active" id="btn-fan" onclick="toggleActuator('fan')">
+    <span class="btn-icon">🌀</span> Fan
+    <div class="btn-led" id="led-fan"></div>
+  </button>
+
+  <button class="actuator-btn" id="btn-light" onclick="toggleActuator('light')">
+    <span class="btn-icon">💡</span> Grow Light
+    <div class="btn-led" id="led-light"></div>
+  </button>
+
+  <button class="actuator-btn" id="btn-buzzer" onclick="toggleActuator('buzzer')">
+    <span class="btn-icon">🔔</span> Buzzer
+    <div class="btn-led" id="led-buzzer"></div>
+  </button>
+</div>
+
+<!-- ================= ALERT BANNER ================== -->
+<div id="alert-banner">⚠️ CRITICAL — CHECK GREENHOUSE CONDITIONS</div>
+
+<!-- ================= FETCH STATUS ================== -->
+<div id="fetch-status">
+  LAST FETCH: <span id="fetch-time">--:--:--</span><br>
+  NEXT IN: <span id="next-fetch">15s</span>
+</div>
+
+<!-- ================= TICKER ======================== -->
+<div id="ticker">
+  <div id="ticker-inner">
+    SMART GREENHOUSE IOT SYSTEM &nbsp;|&nbsp; ESP32 + ThingSpeak &nbsp;|&nbsp;
+    Sensors: <span>Temp · Humidity · Soil · Light</span> &nbsp;|&nbsp;
+    Actuators: <span>Pump · Fan · Grow Light · Buzzer</span> &nbsp;|&nbsp;
+    Auto-irrigation &amp; Climate Control &nbsp;|&nbsp; Real-time 3D Visualization
+  </div>
+</div>
+
+<!-- =====================================================================
+     MAIN JAVASCRIPT
+====================================================================== -->
+<script>
+/* =========================================================
+   1. APPLICATION STATE
+========================================================= */
+const state = {
+  // Sensor values
+  temp:  25, hum: 55, soil: 500, light: 700,
+  // Actuator states (manual overrides)
+  pump: true, fan: true, light: false, buzzer: false,
+  // Mode
+  autoMode: true,
+  // Thresholds
+  TEMP_HIGH:  30,
+  SOIL_DRY:   400,
+  LIGHT_LOW:  300,
+  TEMP_CRIT:  38,
+  // Fetch countdown
+  fetchCountdown: 15,
+};
+
+/* =========================================================
+   2. THREE.JS SCENE SETUP
+========================================================= */
+const container = document.getElementById('canvas-container');
+const renderer  = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+container.appendChild(renderer.domElement);
+
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x060d0a);
+scene.fog        = new THREE.FogExp2(0x060d0a, 0.05);
+
+// Camera
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(8, 7, 12);
+
+// Orbit controls
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping   = true;
+controls.dampingFactor   = 0.06;
+controls.minDistance     = 5;
+controls.maxDistance     = 30;
+controls.maxPolarAngle   = Math.PI / 2.1;
+controls.target.set(0, 1.5, 0);
+controls.update();
+
+/* =========================================================
+   3. LIGHTING
+========================================================= */
+// Ambient
+const ambient = new THREE.AmbientLight(0x112210, 0.8);
+scene.add(ambient);
+
+// Directional sun light
+const sunLight = new THREE.DirectionalLight(0xfff5d0, 1.4);
+sunLight.position.set(10, 16, 8);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far  = 60;
+sunLight.shadow.camera.left = sunLight.shadow.camera.bottom = -14;
+sunLight.shadow.camera.right = sunLight.shadow.camera.top   =  14;
+scene.add(sunLight);
+
+// Grow light (point light — toggleable)
+const growLight = new THREE.PointLight(0x88ff44, 0, 8);
+growLight.position.set(0, 4.2, 0);
+growLight.castShadow = false;
+scene.add(growLight);
+
+// Accent fill
+const fillLight = new THREE.PointLight(0x00ffaa, 0.4, 20);
+fillLight.position.set(-6, 4, -4);
+scene.add(fillLight);
+
+/* =========================================================
+   4. MATERIALS
+========================================================= */
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0x88ffcc, transparent: true, opacity: 0.13,
+  roughness: 0.05, metalness: 0.0, side: THREE.DoubleSide,
+  transmission: 0.7, ior: 1.45,
+});
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a6646, metalness: 0.6, roughness: 0.4 });
+const groundMat= new THREE.MeshStandardMaterial({ color: 0x1a3d22, roughness: 0.9, metalness: 0.0 });
+const soilMat  = new THREE.MeshStandardMaterial({ color: 0x3d2010, roughness: 1.0, metalness: 0.0 });
+const leafMat  = new THREE.MeshStandardMaterial({ color: 0x22cc55, roughness: 0.8 });
+const stemMat  = new THREE.MeshStandardMaterial({ color: 0x1a5c2a, roughness: 0.9 });
+const metalMat = new THREE.MeshStandardMaterial({ color: 0x445566, metalness: 0.8, roughness: 0.3 });
+const pumpMat  = new THREE.MeshStandardMaterial({ color: 0x2266aa, metalness: 0.7, roughness: 0.3 });
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x44aaff, transparent: true, opacity: 0.7 });
+const bulbMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x888844, emissiveIntensity: 0.3 });
+const fanBodyMat=new THREE.MeshStandardMaterial({ color: 0x334455, metalness: 0.7, roughness: 0.3 });
+const bladeMat = new THREE.MeshStandardMaterial({ color: 0x99bbcc, metalness: 0.5, roughness: 0.4, side: THREE.DoubleSide });
+
+/* =========================================================
+   5. GREENHOUSE STRUCTURE
+========================================================= */
+
+// Ground plane (outside greenhouse)
+const groundGeo  = new THREE.PlaneGeometry(40, 40);
+const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ color: 0x0d1f12, roughness:1 }));
+groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+// Grid helper (subtle)
+const grid = new THREE.GridHelper(40, 40, 0x0a2010, 0x0a2010);
+grid.position.y = 0.001;
+scene.add(grid);
+
+// Floor inside greenhouse
+const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), groundMat);
+floorMesh.rotation.x = -Math.PI / 2;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+// ---- Helper: build a glass panel ----
+function makePanel(w, h, d, px, py, pz, rx=0, ry=0, rz=0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat);
+  m.position.set(px, py, pz);
+  m.rotation.set(rx, ry, rz);
+  scene.add(m);
+  return m;
+}
+
+// ---- Helper: frame bar ----
+function makeFrame(w, h, d, px, py, pz, ry=0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
+  m.position.set(px, py, pz);
+  m.rotation.y = ry;
+  m.castShadow = true;
+  scene.add(m);
+  return m;
+}
+
+// --- WALLS (glass) ---
+makePanel(9, 4, 0.06, 0, 2, -3.5);  // back wall
+makePanel(9, 4, 0.06, 0, 2,  3.5);  // front wall
+makePanel(0.06, 4, 7,  -4.5, 2, 0); // left wall
+makePanel(0.06, 4, 7,   4.5, 2, 0); // right wall
+
+// --- ROOF (lean-to style gable) ---
+const roofShape = new THREE.Shape();
+roofShape.moveTo(-4.5, 0); roofShape.lineTo(4.5, 0);
+roofShape.lineTo(4.5, 1.8); roofShape.lineTo(0, 3.2);
+roofShape.lineTo(-4.5, 1.8); roofShape.lineTo(-4.5, 0);
+const roofExtSettings = { depth: 0.06, bevelEnabled: false };
+
+// Ridge roof panels
+makePanel(4.6, 0.06, 7.1, -2.25, 4.6, 0, -0.38, 0, 0); // left slope
+makePanel(4.6, 0.06, 7.1,  2.25, 4.6, 0,  0.38, 0, 0); // right slope
+
+// --- FRAME BARS ---
+// Corners
+[-4.5, 4.5].forEach(x => [-3.5, 3.5].forEach(z => {
+  makeFrame(0.1, 4, 0.1, x, 2, z);
+}));
+// Top horizontal
+makeFrame(9.1, 0.1, 0.1, 0, 4,  3.5);
+makeFrame(9.1, 0.1, 0.1, 0, 4, -3.5);
+// Ridge
+makeFrame(0.1, 0.1, 7.1, 0, 5.2, 0);
+
+/* =========================================================
+   6. SOIL BEDS & PLANTS
+========================================================= */
+function makeSoilBed(x, z) {
+  const bed = new THREE.Group();
+  // Bed box
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 1.1), soilMat);
+  box.castShadow = true; box.receiveShadow = true;
+  bed.add(box);
+  // Rim
+  [[0.8,0.15,0],[0.8,0.15,1.1],[1.6,0.15,0.55,true],[1.6,0.15,-0.55,true]].forEach(([bw,bh,bz,swap]) => {
+    const rim = new THREE.Mesh(
+      new THREE.BoxGeometry(swap?bw:0.05, bh, swap?0.05:bz===0?1.1:0.05), frameMat
+    );
+    rim.position.set(swap?0:(bz===1.1?0.8:-0.8), 0, swap?bz:0);
+    bed.add(rim);
+  });
+  bed.position.set(x, 0.125, z);
+  scene.add(bed);
+  return bed;
+}
+
+makeSoilBed(-2.5, -1.5);
+makeSoilBed(-2.5,  1.5);
+makeSoilBed( 1.0, -1.5);
+makeSoilBed( 1.0,  1.5);
+
+// ---- Plant instances ----
+const plants = [];
+function makePlant(x, y, z) {
+  const g = new THREE.Group();
+  // Stem
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.7, 7), stemMat);
+  stem.position.y = 0.35; stem.castShadow = true;
+  g.add(stem);
+  // Leaves (3 ellipsoids)
+  for (let i=0; i<3; i++) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), leafMat.clone());
+    leaf.scale.set(1, 0.5, 0.8);
+    const a = (i / 3) * Math.PI * 2;
+    leaf.position.set(Math.cos(a)*0.2, 0.65 + Math.random()*0.1, Math.sin(a)*0.2);
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
+  // Top bud
+  const bud = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), leafMat.clone());
+  bud.position.y = 0.85; g.add(bud);
+  g.position.set(x, y, z);
+  g.userData.leafMats = g.children.slice(1).map(c => c.material);
+  scene.add(g);
+  plants.push(g);
+  return g;
+}
+
+// Populate beds with plants
+[[-2.5,-1.5],[-2.5,1.5],[1.0,-1.5],[1.0,1.5]].forEach(([bx,bz]) => {
+  for(let i=0; i<3; i++) {
+    makePlant(bx + (i-1)*0.45, 0.25, bz + (Math.random()-0.5)*0.5);
+  }
+});
+
+/* =========================================================
+   7. FAN OBJECT
+========================================================= */
+const fanGroup = new THREE.Group();
+
+// Fan housing ring
+const fanRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.55, 0.07, 12, 30),
+  fanBodyMat
+);
+fanRing.rotation.y = Math.PI/2;
+fanGroup.add(fanRing);
+
+// Fan blades
+const fanBlades = new THREE.Group();
+for (let i=0; i<4; i++) {
+  const blade = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.44, 0.18),
+    bladeMat
+  );
+  const a = (i / 4) * Math.PI * 2;
+  blade.position.set(0, Math.sin(a)*0.28, Math.cos(a)*0.28);
+  blade.rotation.set(a, Math.PI/2, 0.3);
+  fanBlades.add(blade);
+}
+fanGroup.add(fanBlades);
+
+// Hub
+const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,0.12,12), metalMat);
+hub.rotation.z = Math.PI/2;
+fanGroup.add(hub);
+
+// Mount arm
+const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), metalMat);
+arm.position.set(0, -0.65, 0);
+fanGroup.add(arm);
+
+fanGroup.position.set(-3.8, 3.2, 0);
+fanGroup.rotation.y = Math.PI/2;
+scene.add(fanGroup);
+
+/* =========================================================
+   8. WATER PUMP
+========================================================= */
+const pumpGroup = new THREE.Group();
+
+// Pump body
+const pumpBody = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.35), pumpMat);
+pumpBody.castShadow = true;
+pumpGroup.add(pumpBody);
+
+// Nozzle
+const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.055,0.3,10), metalMat);
+nozzle.rotation.z = Math.PI/2;
+nozzle.position.set(0.4, 0.08, 0);
+pumpGroup.add(nozzle);
+
+// Hose
+const hosePath = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.55, 0.08, 0),
+  new THREE.Vector3(0.9, 0.3, 0),
+  new THREE.Vector3(1.1, 0.6, 0),
+  new THREE.Vector3(1.0, 1.0, 0.2),
+]);
+const hoseTube = new THREE.TubeGeometry(hosePath, 20, 0.03, 8, false);
+const hoseMesh = new THREE.Mesh(hoseTube, new THREE.MeshStandardMaterial({color:0x225533,roughness:0.8}));
+pumpGroup.add(hoseMesh);
+
+// Water droplets (spheres, animated)
+const waterDrops = [];
+for (let i=0; i<6; i++) {
+  const drop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 8, 8), waterMat
+  );
+  drop.position.set(1.0 + Math.random()*0.15, 1.1 + i*0.08, 0.2 + (Math.random()-0.5)*0.12);
+  drop.visible = false;
+  pumpGroup.add(drop);
+  waterDrops.push({ mesh: drop, offset: i * 0.15, startY: drop.position.y });
+}
+
+pumpGroup.position.set(3.4, 0.175, -2.4);
+scene.add(pumpGroup);
+
+/* =========================================================
+   9. GROW LIGHT FIXTURE
+========================================================= */
+const lightGroup = new THREE.Group();
+
+// Fixture body
+const fixture = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.35), metalMat);
+lightGroup.add(fixture);
+
+// LED bulbs (row)
+const bulbGlow = [];
+for (let i=0; i<5; i++) {
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07,12,12), bulbMat.clone());
+  bulb.position.set(-0.56 + i*0.28, -0.1, 0);
+  lightGroup.add(bulb);
+  bulbGlow.push(bulb);
+}
+
+// Hanger
+const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,0.9,8), metalMat);
+hanger.position.set(0, 0.5, 0);
+lightGroup.add(hanger);
+
+lightGroup.position.set(0, 4.55, 0);
+scene.add(lightGroup);
+
+/* =========================================================
+   10. STATUS RGB LED (sphere in corner)
+========================================================= */
+const rgbLedMat = new THREE.MeshStandardMaterial({ color: 0x00ff78, emissive: 0x00ff78, emissiveIntensity: 1.2 });
+const rgbLed = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), rgbLedMat);
+rgbLed.position.set(-4.2, 0.3, 3.2);
+scene.add(rgbLed);
+
+const rgbGlow = new THREE.PointLight(0x00ff78, 0.8, 3);
+rgbGlow.position.copy(rgbLed.position);
+scene.add(rgbGlow);
+
+/* =========================================================
+   11. DECORATIVE ELEMENTS
+========================================================= */
+// Shelving unit (back wall)
+const shelfMat = new THREE.MeshStandardMaterial({ color: 0x553322, roughness:0.9 });
+[[0,-0.1,-3.2],[0,1.3,-3.2],[0,2.6,-3.2]].forEach(([x,y,z]) => {
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(8.5,0.07,0.6), shelfMat);
+  shelf.position.set(x,y,z);
+  shelf.receiveShadow = true;
+  scene.add(shelf);
+});
+
+// Pots on shelves (decorative)
+const potMat = new THREE.MeshStandardMaterial({ color: 0x884422, roughness:0.9 });
+[-3,-1.5,0,1.5,3].forEach(x => {
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.08,0.22,10), potMat);
+  pot.position.set(x, 1.47, -2.95);
+  pot.castShadow = true;
+  scene.add(pot);
+  const pl = new THREE.Mesh(new THREE.SphereGeometry(0.13,8,8), leafMat.clone());
+  pl.scale.y = 0.7; pl.position.set(x,1.72,-2.95);
+  scene.add(pl);
+});
+
+/* =========================================================
+   12. THINGSPEAK DATA FETCHING
+========================================================= */
+const THINGSPEAK_URL = 'https://api.thingspeak.com/channels/3360588/feeds/last.json';
+const FETCH_INTERVAL = 15; // seconds
+
+async function fetchSensorData() {
+  try {
+    const res  = await fetch(THINGSPEAK_URL + '?t=' + Date.now());
+    const data = await res.json();
+    const f    = data.field ? data : data; // handle structure
+
+    const raw1 = parseFloat(data.field1);
+    const raw2 = parseFloat(data.field2);
+    const raw3 = parseFloat(data.field3);
+    const raw4 = parseFloat(data.field4);
+
+    if (!isNaN(raw1)) state.temp  = raw1;
+    if (!isNaN(raw2)) state.hum   = raw2;
+    if (!isNaN(raw3)) state.soil  = raw3;
+    if (!isNaN(raw4)) state.light = raw4;
+
+    const now = new Date();
+    document.getElementById('fetch-time').textContent = now.toLocaleTimeString();
+    updateUI();
+  } catch(e) {
+    // If fetch fails, use simulated data for demo
+    simulateData();
+  }
+}
+
+// Simulate data for when ThingSpeak is unavailable / offline demo
+function simulateData() {
+  state.temp  = 24 + Math.sin(Date.now()/8000) * 10;
+  state.hum   = 50 + Math.cos(Date.now()/9000) * 20;
+  state.soil  = 350 + Math.sin(Date.now()/7000) * 200;
+  state.light = 250 + Math.abs(Math.sin(Date.now()/6000)) * 700;
+  document.getElementById('fetch-time').textContent = 'SIMULATED';
+  updateUI();
+}
+
+/* =========================================================
+   13. UI UPDATE LOGIC
+========================================================= */
+function clamp(v,mn,mx){ return Math.max(mn, Math.min(mx, v)); }
+
+function updateUI() {
+  const { temp, hum, soil, light } = state;
+
+  // Auto mode: decide actuators based on thresholds
+  if (state.autoMode) {
+    state.fan    = temp  > state.TEMP_HIGH;
+    state.pump   = soil  < state.SOIL_DRY;
+    state.light  = light < state.LIGHT_LOW;
+    state.buzzer = temp  > state.TEMP_CRIT;
+  }
+
+  // --- Temperature ---
+  const tempPct = clamp((temp / 50) * 100, 0, 100);
+  const tempAlert = temp > state.TEMP_CRIT;
+  const tempWarn  = temp > state.TEMP_HIGH && !tempAlert;
+  document.getElementById('val-temp').textContent = temp.toFixed(1) + '°C';
+  document.getElementById('val-temp').className   = 'sensor-value' + (tempAlert?' alert-val': tempWarn?' warn-val':'');
+  document.getElementById('bar-temp').style.width = tempPct + '%';
+  document.getElementById('bar-temp').style.background = tempAlert ? '#ff3b3b' : tempWarn ? '#ffc107' : '';
+  document.getElementById('card-temp').className  = 'sensor-card' + (tempAlert?' alert':'');
+
+  // --- Humidity ---
+  document.getElementById('val-hum').textContent  = hum.toFixed(1) + '%';
+  document.getElementById('bar-hum').style.width  = clamp(hum, 0, 100) + '%';
+
+  // --- Soil ---
+  const soilPct  = clamp((soil / 1023) * 100, 0, 100);
+  const soilDry  = soil < state.SOIL_DRY;
+  document.getElementById('val-soil').textContent = soil.toFixed(0);
+  document.getElementById('val-soil').className   = 'sensor-value' + (soilDry?' warn-val':'');
+  document.getElementById('bar-soil').style.width = soilPct + '%';
+  document.getElementById('bar-soil').style.background = soilDry ? '#ffc107' : '';
+  document.getElementById('card-soil').className  = 'sensor-card' + (soilDry?' alert':'');
+
+  // --- Light ---
+  const lightPct  = clamp((light / 1023) * 100, 0, 100);
+  const lightDark = light < state.LIGHT_LOW;
+  document.getElementById('val-light').textContent = light.toFixed(0) + ' lux';
+  document.getElementById('val-light').className   = 'sensor-value' + (lightDark?' warn-val':'');
+  document.getElementById('bar-light').style.width  = lightPct + '%';
+  document.getElementById('card-light').className   = 'sensor-card' + (lightDark?' alert':'');
+
+  // --- Actuator buttons ---
+  ['pump','fan','light','buzzer'].forEach(a => {
+    const btn = document.getElementById('btn-'+a);
+    btn.className = 'actuator-btn' + (state[a] ? ' active' : '');
+  });
+
+  // --- Alert banner ---
+  const critical = tempAlert || (soil < 200);
+  document.getElementById('alert-banner').style.display = critical ? 'block' : 'none';
+
+  // --- RGB status ---
+  const rgbColor = critical ? 0xff3b3b : (tempWarn || soilDry || lightDark) ? 0xffc107 : 0x00ff78;
+  rgbLedMat.color.setHex(rgbColor);
+  rgbLedMat.emissive.setHex(rgbColor);
+  rgbGlow.color.setHex(rgbColor);
+
+  // --- Status dot ---
+  const dot = document.getElementById('status-dot');
+  dot.style.background    = critical ? '#ff3b3b' : '#00ff78';
+  dot.style.boxShadow     = `0 0 8px ${critical ? '#ff3b3b' : '#00ff78'}`;
+
+  // --- Grow light 3D ---
+  const lightOn = state.light;
+  growLight.intensity = lightOn ? 3.2 : 0;
+  bulbGlow.forEach(b => {
+    b.material.emissiveIntensity = lightOn ? 2.0 : 0.15;
+    b.material.emissive.setHex(lightOn ? 0xaaffaa : 0x444422);
+  });
+
+  // --- Plant color based on soil moisture ---
+  plants.forEach(p => {
+    const healthy = soil >= state.SOIL_DRY;
+    const hue = healthy ? 0x22cc55 : 0xbbaa33;
+    p.userData.leafMats.forEach(m => m.color.setHex(hue));
+  });
+}
+
+/* =========================================================
+   14. ACTUATOR TOGGLE (Manual mode)
+========================================================= */
+function toggleActuator(name) {
+  if (state.autoMode) {
+    // Switch to manual
+    state.autoMode = false;
+    document.getElementById('mode-switch').classList.remove('on');
+    document.getElementById('mode-label').textContent = 'MANUAL MODE';
+  }
+  state[name] = !state[name];
+  updateUI();
+}
+
+function toggleMode() {
+  state.autoMode = !state.autoMode;
+  const sw = document.getElementById('mode-switch');
+  const lbl= document.getElementById('mode-label');
+  if (state.autoMode) {
+    sw.classList.add('on');
+    lbl.textContent = 'AUTO MODE';
+    updateUI();
+  } else {
+    sw.classList.remove('on');
+    lbl.textContent = 'MANUAL MODE';
+  }
+}
+
+/* =========================================================
+   15. ANIMATION LOOP
+========================================================= */
+const clock = new THREE.Clock();
+let frameCount = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  frameCount++;
+  const t = clock.getElapsedTime();
+
+  // --- FAN ROTATION ---
+  if (state.fan) {
+    const speed = state.autoMode
+      ? clamp((state.temp - 20) / 20, 0.1, 1) * 6
+      : 4;
+    fanBlades.rotation.x += speed * 0.06;
+  }
+
+  // --- WATER DROPS (pump active) ---
+  waterDrops.forEach((d, i) => {
+    if (state.pump) {
+      d.mesh.visible = true;
+      const progress = ((t * 1.4 + d.offset) % 1.0);
+      d.mesh.position.y = d.startY - progress * 1.2;
+      d.mesh.material.opacity = 1 - progress;
+    } else {
+      d.mesh.visible = false;
+    }
+  });
+
+  // --- PUMP PULSING ---
+  if (state.pump) {
+    pumpBody.material.emissive = pumpBody.material.emissive || new THREE.Color(0x0033aa);
+    pumpBody.material.emissiveIntensity = 0.3 + Math.sin(t*4)*0.2;
+  } else {
+    pumpBody.material.emissiveIntensity = 0;
+  }
+
+  // --- PLANT SWAY ---
+  plants.forEach((p, i) => {
+    p.rotation.z = Math.sin(t * 0.6 + i * 1.1) * 0.025;
+    p.rotation.x = Math.sin(t * 0.45 + i * 0.9) * 0.015;
+  });
+
+  // --- RGB LED PULSE ---
+  const critical = state.temp > state.TEMP_CRIT;
+  rgbLedMat.emissiveIntensity = critical
+    ? 1 + Math.sin(t * 8) * 0.6
+    : 0.8 + Math.sin(t * 2) * 0.3;
+
+  // --- SUN LIGHT gentle movement ---
+  sunLight.position.x = 10 + Math.sin(t * 0.03) * 2;
+  sunLight.position.z =  8 + Math.cos(t * 0.03) * 2;
+
+  // --- Grow light shimmer ---
+  if (state.light) {
+    growLight.intensity = 3.0 + Math.sin(t * 12) * 0.2;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+
+  // Countdown display
+  if (frameCount % 60 === 0) {
+    state.fetchCountdown--;
+    if (state.fetchCountdown <= 0) { state.fetchCountdown = FETCH_INTERVAL; fetchSensorData(); }
+    document.getElementById('next-fetch').textContent = state.fetchCountdown + 's';
+  }
+}
+
+/* =========================================================
+   16. CLOCK & RESPONSIVE
+========================================================= */
+function updateClock() {
+  document.getElementById('meta-time').textContent = new Date().toLocaleTimeString();
+}
+setInterval(updateClock, 1000);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* =========================================================
+   17. INIT
+========================================================= */
+updateClock();
+fetchSensorData(); // Initial fetch
+animate();         // Start render loop
+</script>
+</body>
+</html>
