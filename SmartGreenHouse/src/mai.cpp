@@ -44,11 +44,10 @@ String CHAT_ID = "8072507197";
 WiFiClientSecure client;
 bool alertSent = false;
 
-// FIXED Telegram Function (URL ENCODED)
+// Telegram Function
 void sendTelegram(String message) {
   HTTPClient https;
 
-  // Encode spaces
   message.replace(" ", "%20");
 
   String url = "https://api.telegram.org/bot" + BOT_TOKEN +
@@ -82,7 +81,6 @@ void setup() {
   pinMode(PUMP, OUTPUT);
   pinMode(FAN, OUTPUT);
   pinMode(LIGHT, OUTPUT);
-
   pinMode(BUZZER, OUTPUT);
 
   pinMode(RED, OUTPUT);
@@ -117,17 +115,21 @@ void loop() {
   digitalWrite(GREEN, soil > 2000 ? HIGH : LOW);
   digitalWrite(BLUE, light < 2000 ? HIGH : LOW);
 
-  // Buzzer + Telegram Alert
+  // 🔔 Buzzer (warning level)
   if (temp > 35) {
     tone(BUZZER, 1000);
-
-    if (temp>40 &&!alertSent) {
-      sendTelegram("ALERT_Temp_" + String(temp) + "C");
-      alertSent = true;
-    }
-
   } else {
     noTone(BUZZER);
+  }
+
+  // Telegram Alert (critical level ONLY > 40)
+  if (temp > 40 && !alertSent) {
+    sendTelegram("ALERT_Temp_" + String(temp) + "C");
+    alertSent = true;
+  }
+
+  // Reset alert when temperature drops below threshold
+  if (temp <= 40) {
     alertSent = false;
   }
 
